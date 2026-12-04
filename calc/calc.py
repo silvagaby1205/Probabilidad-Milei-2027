@@ -9,17 +9,19 @@ InvertirOnline, configuradas como Secrets del repo y nunca en el código).
 Notas técnicas:
   - Los precios de cierre se consultan en la API de InvertirOnline
     (`/api/bCBA/Titulos/{simbolo}/Cotizacion`, campo `ultimoPrecio`).
-  - La curva libre de riesgo toma los par yields CMT de 1, 2 y 3 años del
-    feed XML oficial de home.treasury.gov, con respaldo al año anterior en
-    los primeros feriados de enero.
+  - La curva libre de riesgo toma las series oficiales Constant Maturity
+    Treasury (CMT) de 1, 2 y 3 años (`DGS1`, `DGS2`, `DGS3`) publicadas por
+    la Reserva Federal (FRED / reporte H.15, fuente U.S. Treasury), alineadas
+    en la fecha común más reciente con datos válidos.
   - Los cronogramas de AO27C y AO28C están fijados según las condiciones de
     emisión verificadas en IOL el 04/09/2026 (bonos bullet con cupón mensual
     de 0,5 cada 100 VN y amortización íntegra al vencimiento).
 """
 
-import os
+import csv
+import io
 import json
-import xml.etree.ElementTree as ET
+import os
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -28,11 +30,7 @@ import requests
 IOL_USER = os.environ["IOL_USER"]
 IOL_PASS = os.environ["IOL_PASS"]
 
-NS = {
-    "atom": "http://www.w3.org/2005/Atom",
-    "d": "http://schemas.microsoft.com/ado/2007/08/dataservices",
-    "m": "http://schemas.microsoft.com/ado/2007/08/dataservices/metadata",
-}
+FRED_SERIES = {1: "DGS1", 2: "DGS2", 3: "DGS3"}
 
 # Escenarios de referencia para la conversión riesgo-país -> probabilidad.
 # Son una hipótesis del analista, no un dato de mercado; se pueden ajustar.
@@ -113,31 +111,46 @@ def irr_from_cashflows(price, cashflows, settlement):
     return (lo + hi) / 2
 
 
-def ust_curve(year):
-    """Obtiene la última curva diaria CMT del Tesoro de EE.UU.
-    Si el año calendario recién comienza y el feed del año en curso todavía
-    no tiene filas (por ejemplo, feriado de Año Nuevo), consulta el año previo.
-    """
-    for yr in (year, year - 1):
-        url = (
-            "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
-            f"pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value={yr}"
-        )
+def parse_fred_csv(csv_text, series_id):
+    """Parsea un CSV descargado de FRED (`observation_date,<SERIES>`) y devuelve
+    un diccionario `{fecha_iso: tasa_decimal}` omitiendo feriados o vacíos."""
+    values = {}
+    reader = csv.reader(io.StringIO(csv_text))
+    next(reader, None)  # saltar encabezado
+    for row in reader:
+        if len(row) < 2:
+            continue
+        obs_date = row[0].strip()
+        val = row[1].strip()
+        if not obs_date or not val or val == ".":
+            continue
+        values[obs_date] = float(val) / 100.0
+    if not values:
+        raise RuntimeError(f"FRED no devolvió observaciones válidas para {series_id}")
+    return values
+
+
+def ust_curve():
+    """Obtiene los par yields CMT de 1, 2 y 3 años desde FRED (reporte H.15,
+    fuente U.S. Treasury), tomando la fecha común más reciente disponible."""
+    series_data = {}
+    for tenor, series_id in FRED_SERIES.items():
+        url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
         r = requests.get(url, timeout=30)
         r.raise_for_status()
-        root = ET.fromstring(r.content)
-        entries = root.findall("atom:entry", NS)
-        if entries:
-            last = entries[-1]
-            props = last.find("atom:content/m:properties", NS)
+        series_data[tenor] = parse_fred_csv(r.text, series_id)
 
-            def get(tag):
-                el = props.find(f"d:{tag}", NS)
-                return float(el.text) / 100.0 if el is not None and el.text else None
+    common_dates = set.intersection(*(set(d.keys()) for d in series_data.values()))
+    if not common_dates:
+        raise RuntimeError("No se encontró una fecha común con datos válidos entre DGS1, DGS2 y DGS3")
 
-            return {1: get("BC_1YEAR"), 2: get("BC_2YEAR"), 3: get("BC_3YEAR")}
-
-    raise RuntimeError(f"El feed de UST para {year} y {year - 1} no devolvió entradas")
+    latest_date = max(common_dates)
+    curve = {tenor: series_data[tenor][latest_date] for tenor in FRED_SERIES}
+    print(
+        f"Curva UST (FRED H.15, fecha {latest_date}): "
+        f"1a={curve[1]*100:.2f}% / 2a={curve[2]*100:.2f}% / 3a={curve[3]*100:.2f}%"
+    )
+    return curve
 
 
 def interp(curve, t):
@@ -177,7 +190,7 @@ def main():
 
     f_sob = forward_rate(y27, t27, y28, t28)
 
-    curve = ust_curve(settlement.year)
+    curve = ust_curve()
     y27_ust = interp(curve, t27)
     y28_ust = interp(curve, t28)
     f_ust = forward_rate(y27_ust, t27, y28_ust, t28)
