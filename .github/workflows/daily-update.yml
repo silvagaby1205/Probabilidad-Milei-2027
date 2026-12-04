@@ -9,11 +9,17 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: daily-update
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-python@v5
         with:
@@ -40,10 +46,12 @@ jobs:
           if git diff --quiet --cached; then
             echo "Sin cambios para guardar"
           else
-            git commit -m "Actualización diaria $(date +'%Y-%m-%d')"
+            FECHA_ARG=$(TZ=America/Argentina/Buenos_Aires date +'%Y-%m-%d')
+            git commit -m "Actualización diaria ${FECHA_ARG}"
             ok=0
             for i in 1 2 3 4 5; do
               if git pull --rebase origin main && git push; then ok=1; break; fi
+              git rebase --abort 2>/dev/null || true
               echo "Push rechazado, reintentando ($i)..."
               sleep 5
             done
