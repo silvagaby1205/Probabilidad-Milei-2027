@@ -1467,5 +1467,26 @@
     "escenario_alt_milei_bps": 217,
     "escenario_alt_oposicion_bps": 1600,
     "prob_milei_alt": 0.0
+  },
+  {
+    "date": "2026-12-16",
+    "ao27c_tir": 9.792,
+    "ao28c_tir": 22.373,
+    "forward_soberano": 34.36,
+    "t27_years": 0.868,
+    "t28_years": 1.877,
+    "ust_1y": 4.69,
+    "ust_2y": 4.72,
+    "ust_3y": 4.7,
+    "y27_ust": 4.69,
+    "y28_ust": 4.716,
+    "forward_ust": 4.739,
+    "riesgo_pais_forward_bps": 2962.1,
+    "milei_anchor_bps": 250,
+    "peronismo_anchor_bps": 2000,
+    "prob_milei": 0.0,
+    "escenario_alt_milei_bps": 217,
+    "escenario_alt_oposicion_bps": 1600,
+    "prob_milei_alt": 0.0
   }
 ]
