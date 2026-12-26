@@ -545,5 +545,12 @@
     "riesgo_pais": 792.0,
     "prob_vs_extremo": 67.1,
     "prob_vs_moderado": 1.3
+  },
+  {
+    "date": "2026-12-25",
+    "fecha_fuente": "2026-12-24",
+    "riesgo_pais": 791.0,
+    "prob_vs_extremo": 67.2,
+    "prob_vs_moderado": 1.5
   }
 ]
