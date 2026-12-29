@@ -2105,5 +2105,12 @@
     "icg": 2.035,
     "voto_naive": 40.7,
     "voto_calibrado": 39.75
+  },
+  {
+    "fecha_deteccion": "2026-12-29",
+    "periodo": "2026-12-01",
+    "icg": 1.94,
+    "voto_naive": 38.8,
+    "voto_calibrado": 38.67
   }
 ]
